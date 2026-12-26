@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Corrida">
+<title>Minha Corrida</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{color-scheme:light dark;--bg:#f2f2f7;--card:#fff;--tx:#1c1c1e;--line:#d1d1d6}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--tx:#f2f2f7;--line:#48484a}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,system-ui,sans-serif;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+header{background:#14213d;color:#fff;text-align:center;font-weight:700;padding:calc(env(safe-area-inset-top) + 12px) 12px 12px}
+main{max-width:600px;margin:auto;padding:12px}
+section{background:var(--card);border-radius:18px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:13px;margin-bottom:8px}
+input{width:100%;min-width:0;height:44px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--tx);font-size:16px;margin-top:3px}
+input[type=checkbox]{width:20px;height:20px;vertical-align:middle;margin-right:6px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button,.btn{display:block;width:100%;min-height:46px;border:0;border-radius:12px;background:#0a66d8;color:#fff;font:600 15px system-ui;text-align:center;text-decoration:none;line-height:46px;margin-top:8px}
+#map{height:260px;border-radius:12px;margin-top:10px;z-index:0}
+.res{background:#3b1f6b;color:#fff;white-space:pre-line}
+.res b{display:block;font-size:36px}
+#msg{font-size:13px;margin-top:6px}
+</style></head><body>
+<header>Minha Corrida</header>
+<main>
+<section>
+<label>Origem<input id="from" placeholder="Rua, número, cidade"></label>
+<button id="here">Usar minha localização</button>
+<label style="margin-top:8px">Destino<input id="to" placeholder="Rua, número, cidade"></label>
+<button id="route">Traçar trajeto</button>
+<p id="msg"></p>
+<div id="map"></div>
+<div class="two"><a class="btn" id="gmaps" target="_blank" rel="noopener">Google Maps</a><a class="btn" id="waze" target="_blank" rel="noopener">Waze</a></div>
+</section>
+<section>
+<label>Distância (km)<input id="km" inputmode="decimal"></label>
+<div class="two">
+<label>Valor cobrado por km<input id="pkm" inputmode="decimal" data-save></label>
+<label>Taxa de saída<input id="base" inputmode="decimal" data-save></label>
+<label>Valor mínimo<input id="min" inputmode="decimal" data-save></label>
+<label>Pedágios<input id="toll" inputmode="decimal"></label>
+<label>Preço do litro<input id="fuel" inputmode="decimal" data-save></label>
+<label>Consumo (km/l)<input id="kml" inputmode="decimal" data-save></label>
+</div>
+<label>Litros usados (vazio = automático)<input id="liters" inputmode="decimal"></label>
+<label><input type="checkbox" id="back" data-save>Contar o combustível da volta</label>
+</section>
+<section class="res"><span>Cobrar do passageiro</span><b id="total"></b><span id="detail"></span></section>
+<button id="share">Enviar orçamento</button>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const $=id=>document.getElementById(id), KEY='corrida-v1';
+const num=id=>{let v=$(id).value.trim();if(v.includes(','))v=v.replace(/\./g,'').replace(',','.');return Math.max(0,parseFloat(v)||0)};
+const brl=v=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const dec=v=>v.toLocaleString('pt-BR',{maximumFractionDigits:1});
+const saved=[...document.querySelectorAll('[data-save]')];
+try{const s=JSON.parse(localStorage.getItem(KEY))||{};saved.forEach(e=>{if(e.id in s)e[e.type==='checkbox'?'checked':'value']=s[e.id]})}catch(e){}
+let total=0;
+function calc(){
+  const km=num('km'), toll=num('toll'), road=km*($('back').checked?2:1);
+  const liters=$('liters').value?num('liters'):(num('kml')?road/num('kml'):0);
+  const fare=km?Math.max(num('min'),num('base')+km*num('pkm')):0;
+  total=fare+toll;
+  const cost=liters*num('fuel');
+  $('total').textContent=brl(total);
+  $('detail').textContent=`Combustível: ${dec(liters)} l = ${brl(cost)}\nPedágios: ${brl(toll)}\nSobra para você: ${brl(total-cost-toll)}`;
+  try{localStorage.setItem(KEY,JSON.stringify(Object.fromEntries(saved.map(e=>[e.id,e.type==='checkbox'?e.checked:e.value]))))}catch(e){}
+}
+function links(){
+  const a=encodeURIComponent($('from').value), b=encodeURIComponent($('to').value);
+  $('gmaps').href=`https://www.google.com/maps/dir/?api=1&origin=${a}&destination=${b}&travelmode=driving`;
+  $('waze').href=`https://waze.com/ul?q=${b}&navigate=yes`;
+}
+document.addEventListener('input',()=>{links();calc()});
+let map,layer,gps;
+if(window.L){
+  map=L.map('map').setView([-14.2,-51.9],4);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+}else $('map').textContent='Mapa indisponível. Use o Google Maps e digite os km.';
+async function json(u){const r=await fetch(u);if(!r.ok)throw 0;return r.json()}
+async function find(q){
+  const r=await json('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q='+encodeURIComponent(q));
+  if(!r[0])throw q;
+  return {lat:+r[0].lat,lon:+r[0].lon,name:r[0].display_name};
+}
+$('from').addEventListener('input',()=>gps=null);
+$('here').onclick=()=>{
+  if(!navigator.geolocation)return $('msg').textContent='Localização indisponível.';
+  navigator.geolocation.getCurrentPosition(p=>{
+    gps={lat:p.coords.latitude,lon:p.coords.longitude};
+    $('from').value=gps.lat.toFixed(5)+','+gps.lon.toFixed(5);links();
+  },()=>$('msg').textContent='Permita o acesso à localização.');
+};
+let busy=false;
+$('route').onclick=async()=>{
+  if(busy)return;
+  if(!$('from').value||!$('to').value)return $('msg').textContent='Preencha origem e destino.';
+  busy=true;$('msg').textContent='Calculando...';$('km').value='';calc();
+  try{
+    const a=gps||await find($('from').value);
+    await new Promise(r=>setTimeout(r,1100));
+    const b=await find($('to').value);
+    const r=(await json(`https://router.project-osrm.org/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=full&geometries=geojson`)).routes[0];
+    $('km').value=(r.distance/1000).toFixed(1).replace('.',',');
+    if(map){
+      if(layer)layer.remove();
+      layer=L.geoJSON(r.geometry,{style:{color:'#0a66d8',weight:5}}).addTo(map);
+      map.fitBounds(layer.getBounds());
+    }
+    $('msg').textContent=`Cerca de ${Math.round(r.duration/60)} min, sem trânsito. Confira o destino encontrado: ${b.name}`;
+  }catch(e){$('msg').textContent='Não consegui traçar. Detalhe mais o endereço ou digite os km.'}
+  busy=false;calc();
+};
+$('share').onclick=async()=>{
+  const text=`Corrida particular\nDe: ${$('from').value}\nPara: ${$('to').value}\nDistância: ${$('km').value} km\nValor: ${brl(total)}`;
+  try{if(navigator.share)await navigator.share({text});else{await navigator.clipboard.writeText(text);$('msg').textContent='Orçamento copiado.'}}catch(e){}
+};
+const c=document.createElement('canvas');c.width=c.height=180;const x=c.getContext('2d');
+x.fillStyle='#14213d';x.fillRect(0,0,180,180);x.font='100px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('🚗',90,95);
+const l=document.createElement('link');l.rel='apple-touch-icon';l.href=c.toDataURL();document.head.append(l);
+links();calc();
+</script></body></html>
