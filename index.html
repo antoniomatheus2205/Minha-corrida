@@ -27,7 +27,7 @@ input:focus{border-color:var(--ac)}
 .switch input:checked::after{transform:translateX(20px)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
 button,.btn{display:block;width:100%;min-height:48px;border:0;border-radius:14px;background:var(--ac);color:#fff;font:600 15px system-ui;text-align:center;text-decoration:none;line-height:48px;margin-top:8px}
-#here,.btn{background:var(--field);color:var(--ac);margin-bottom:8px}
+#here,#addstop,.stop button.rm,.btn{background:var(--field);color:var(--ac);margin-bottom:8px}
 #map{height:260px;border-radius:16px;margin-top:10px;z-index:0}
 .res{background:linear-gradient(135deg,#4f3cc9,#1d1650);color:#fff;white-space:pre-line}
 .res b{display:block;font-size:40px}
@@ -35,11 +35,14 @@ button,.btn{display:block;width:100%;min-height:48px;border:0;border-radius:14px
 .sug button{background:var(--field);color:var(--tx);text-align:left;line-height:1.3;padding:10px 12px;margin:0 0 4px;font-weight:400}
 #msg{font-size:13px;margin-top:8px;color:var(--mut)}
 </style></head><body>
-<header>Minha Corrida <small>v5</small></header>
+<header>Minha Corrida <small>v7</small></header>
 <main>
 <section>
 <label>Origem<input id="from" placeholder="Rua, número, cidade"></label>
 <button id="here">Usar minha localização</button>
+<label class="switch">Tem paradas no trajeto?<input type="checkbox" id="hasStops"></label>
+<div id="stopbox" hidden><div id="stops"></div>
+<button type="button" id="addstop">+ Adicionar parada</button></div>
 <label style="margin-top:8px">Destino<input id="to" placeholder="Rua, número, cidade"></label>
 <button id="route">Traçar trajeto</button>
 <p id="msg"></p>
@@ -85,9 +88,10 @@ function calc(){
   $('detail').textContent=`Distância cobrada: ${dec(km)} km\nCorrida: ${brl(fare)}\nCombustível: ${dec(liters)} l = ${brl(cost)}\nPedágios: ${brl(toll)}\nSobra para você: ${brl(total-cost-toll)}${km&&!num('fuel')?'\nInforme o preço do litro.':''}`;
   try{localStorage.setItem(KEY,JSON.stringify(Object.fromEntries(saved.map(e=>[e.id,e.type==='checkbox'?e.checked:e.value]))))}catch(e){}
 }
+const stops=()=>stopInputs().map(i=>i.value.trim()).filter(Boolean);
 function links(){
   const a=encodeURIComponent($('from').value), b=encodeURIComponent($('to').value);
-  $('gmaps').href=`https://www.google.com/maps/dir/?api=1&origin=${a}&destination=${b}&travelmode=driving`;
+  $('gmaps').href=`https://www.google.com/maps/dir/?api=1&origin=${a}&destination=${b}&travelmode=driving&waypoints=${encodeURIComponent(stops().join('|'))}`;
   $('waze').href=`https://waze.com/ul?q=${b}&navigate=yes`;
 }
 const KML={g:{c:'10',m:'10,9',r:'11,8'},e:{c:'7',m:'7,6',r:'8,3'}};
@@ -114,7 +118,7 @@ $('here').onclick=()=>{
   },()=>$('msg').textContent='Permita o acesso à localização.');
 };
 const picked={};
-['from','to'].forEach(id=>{
+const attach=id=>{
   const input=$(id), box=document.createElement('div');let timer,seq=0;
   box.className='sug';input.parentElement.after(box);input.autocomplete='off';
   input.addEventListener('input',()=>{
@@ -137,17 +141,36 @@ const picked={};
       }catch(e){if(n===seq)box.textContent='A busca de endereços falhou. Confira a internet.'}
     },500);
   });
-});
+};
+['from','to'].forEach(attach);
+const stopInputs=()=>$('hasStops').checked?[...document.querySelectorAll('.stop input')]:[];
+let count=0;
+function changed(){$('km').value='';links();calc();$('msg').textContent='Toque em Traçar trajeto para atualizar os km.'}
+$('hasStops').onchange=()=>{
+  $('stopbox').hidden=!$('hasStops').checked;
+  if($('hasStops').checked&&!document.querySelector('.stop'))$('addstop').click();else changed();
+};
+$('addstop').onclick=()=>{
+  if(stopInputs().length>=3)return $('msg').textContent='Máximo de 3 paradas.';
+  const id='stop'+(++count), d=document.createElement('div');d.className='stop';
+  d.innerHTML=`<label>Parada<input id="${id}" placeholder="Rua, número, cidade"></label><button type="button" class="rm">Remover parada</button>`;
+  $('stops').append(d);attach(id);
+  d.querySelector('.rm').onclick=()=>{delete picked[id];d.remove();changed()};
+  changed();$(id).focus();
+};
 let busy=false;
 $('route').onclick=async()=>{
   if(busy)return;
   if(!$('from').value||!$('to').value)return $('msg').textContent='Preencha origem e destino.';
   busy=true;$('msg').textContent='Calculando...';$('km').value='';calc();
   try{
-    const a=gps||picked.from||await find($('from').value);
-    await new Promise(r=>setTimeout(r,1100));
-    const b=picked.to||await find($('to').value);
-    const r=(await json(`https://router.project-osrm.org/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=full&geometries=geojson`)).routes[0];
+    const pts=[gps||picked.from||await find($('from').value)];
+    for(const el of [...stopInputs().filter(i=>i.value.trim()),$('to')]){
+      if(picked[el.id])pts.push(picked[el.id]);
+      else{await new Promise(r=>setTimeout(r,1100));pts.push(await find(el.value))}
+    }
+    const b=pts[pts.length-1];
+    const r=(await json(`https://router.project-osrm.org/route/v1/driving/${pts.map(c=>c.lon+','+c.lat).join(';')}?overview=full&geometries=geojson`)).routes[0];
     $('km').value=(r.distance/1000).toFixed(1).replace('.',',');
     if(map){
       if(layer)layer.remove();
@@ -159,7 +182,7 @@ $('route').onclick=async()=>{
   busy=false;calc();
 };
 $('share').onclick=async()=>{
-  const text=`Corrida particular\nDe: ${$('from').value}\nPara: ${$('to').value}\n${$('back').checked?'Ida e volta':'Só ida'}: ${dec(num('km')*($('back').checked?2:1))} km\nValor: ${brl(total)}`;
+  const text=`Corrida particular\nDe: ${$('from').value}${stops().map(v=>'\nParada: '+v).join('')}\nPara: ${$('to').value}\n${$('back').checked?'Ida e volta':'Só ida'}: ${dec(num('km')*($('back').checked?2:1))} km\nValor: ${brl(total)}`;
   try{if(navigator.share)await navigator.share({text});else{await navigator.clipboard.writeText(text);$('msg').textContent='Orçamento copiado.'}}catch(e){}
 };
 const c=document.createElement('canvas');c.width=c.height=180;const x=c.getContext('2d');
