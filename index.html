@@ -18,6 +18,7 @@ main{max-width:600px;margin:-28px auto 0;padding:0 14px}
 section{background:var(--card);border-radius:22px;padding:16px;margin-bottom:14px;box-shadow:0 6px 24px #0000001a}
 label{display:block;font-size:12px;font-weight:600;color:var(--mut);margin-bottom:10px}
 input{width:100%;min-width:0;height:48px;padding:0 14px;border:2px solid transparent;border-radius:14px;background:var(--field);color:var(--tx);font-size:16px;margin-top:4px;outline:0;-webkit-appearance:none}
+select{width:100%;min-width:0;height:48px;padding:0 12px;border:0;border-radius:14px;background:var(--field);color:var(--tx);font-size:16px;margin-top:4px;-webkit-appearance:none}
 input:focus{border-color:var(--ac)}
 .switch{display:flex;justify-content:space-between;align-items:center;font-size:15px;color:var(--tx);min-height:44px}
 .switch input{width:52px;height:32px;margin:0;padding:3px;border:0;border-radius:20px;flex:none}
@@ -34,7 +35,7 @@ button,.btn{display:block;width:100%;min-height:48px;border:0;border-radius:14px
 .sug button{background:var(--field);color:var(--tx);text-align:left;line-height:1.3;padding:10px 12px;margin:0 0 4px;font-weight:400}
 #msg{font-size:13px;margin-top:8px;color:var(--mut)}
 </style></head><body>
-<header>Minha Corrida <small>v4</small></header>
+<header>Minha Corrida <small>v5</small></header>
 <main>
 <section>
 <label>Origem<input id="from" placeholder="Rua, número, cidade"></label>
@@ -46,6 +47,10 @@ button,.btn{display:block;width:100%;min-height:48px;border:0;border-radius:14px
 <div class="two"><a class="btn" id="gmaps" target="_blank" rel="noopener">Google Maps</a><a class="btn" id="waze" target="_blank" rel="noopener">Waze</a></div>
 </section>
 <section>
+<label>Carro<input id="car" value="HB20 1.6 Premium automático 2013" data-save></label>
+<div class="two"><label>Combustível<select id="comb" data-save><option value="g">Gasolina</option><option value="e">Etanol</option></select></label>
+<label>Trajeto<select id="way" data-save><option value="c">Cidade</option><option value="m">Misto</option><option value="r">Estrada</option></select></label></div>
+<label>Consumo estimado (km/l), pode ajustar<input id="kml" inputmode="decimal" value="10" data-save></label>
 <label>Distância só da ida (km)<input id="km" inputmode="decimal"></label>
 <label class="switch">Ida e volta<input type="checkbox" id="back"></label>
 <label class="switch">Somar combustível ao valor<input type="checkbox" id="addfuel" data-save checked></label>
@@ -56,7 +61,7 @@ button,.btn{display:block;width:100%;min-height:48px;border:0;border-radius:14px
 <label>Pedágios (total)<input id="toll" inputmode="decimal"></label>
 <label>Preço do litro<input id="fuel" inputmode="decimal" data-save></label>
 </div>
-<label>Litros usados na viagem<input id="liters" inputmode="decimal"></label>
+<label>Litros usados (vazio = automático)<input id="liters" inputmode="decimal"></label>
 </section>
 <section class="res"><span>Cobrar do passageiro</span><b id="total"></b><span id="detail"></span></section>
 <button id="share">Enviar orçamento</button>
@@ -72,12 +77,12 @@ try{const s=JSON.parse(localStorage.getItem(KEY))||{};saved.forEach(e=>{if(e.id 
 let total=0;
 function calc(){
   const km=num('km')*($('back').checked?2:1), toll=num('toll');
-  const liters=num('liters');
+  const liters=$('liters').value?num('liters'):(num('kml')?km/num('kml'):0);
   const fare=km?Math.max(num('min'),num('base')+km*num('pkm')):0;
   const cost=liters*num('fuel');
   total=fare+toll+($('addfuel').checked?cost:0);
   $('total').textContent=brl(total);
-  $('detail').textContent=`Distância cobrada: ${dec(km)} km\nCorrida: ${brl(fare)}\nCombustível: ${dec(liters)} l = ${brl(cost)}\nPedágios: ${brl(toll)}\nSobra para você: ${brl(total-cost-toll)}${num('fuel')&&!liters?'\nPreencha os litros para o combustível entrar na conta.':''}`;
+  $('detail').textContent=`Distância cobrada: ${dec(km)} km\nCorrida: ${brl(fare)}\nCombustível: ${dec(liters)} l = ${brl(cost)}\nPedágios: ${brl(toll)}\nSobra para você: ${brl(total-cost-toll)}${km&&!num('fuel')?'\nInforme o preço do litro.':''}`;
   try{localStorage.setItem(KEY,JSON.stringify(Object.fromEntries(saved.map(e=>[e.id,e.type==='checkbox'?e.checked:e.value]))))}catch(e){}
 }
 function links(){
@@ -85,6 +90,8 @@ function links(){
   $('gmaps').href=`https://www.google.com/maps/dir/?api=1&origin=${a}&destination=${b}&travelmode=driving`;
   $('waze').href=`https://waze.com/ul?q=${b}&navigate=yes`;
 }
+const KML={g:{c:'10',m:'10,9',r:'11,8'},e:{c:'7',m:'7,6',r:'8,3'}};
+['comb','way'].forEach(id=>$(id).addEventListener('change',()=>{$('kml').value=KML[$('comb').value][$('way').value];calc()}));
 document.addEventListener('change',calc);
 document.addEventListener('input',()=>{links();calc()});
 let map,layer,gps;
