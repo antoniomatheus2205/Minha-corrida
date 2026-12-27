@@ -8,26 +8,33 @@
 <title>Minha Corrida</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
-:root{color-scheme:light dark;--bg:#f2f2f7;--card:#fff;--tx:#1c1c1e;--line:#d1d1d6}
-@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--tx:#f2f2f7;--line:#48484a}}
+:root{color-scheme:light dark;--bg:#f3f4f8;--card:#fff;--tx:#111827;--mut:#6b7280;--field:#f1f2f6;--ac:#5b4cf0}
+@media(prefers-color-scheme:dark){:root{--bg:#0b0d14;--card:#161a26;--tx:#f3f4f6;--mut:#9ca3af;--field:#222738;--ac:#7c6cff}}
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,system-ui,sans-serif;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
-header{background:#14213d;color:#fff;text-align:center;font-weight:700;padding:calc(env(safe-area-inset-top) + 12px) 12px 12px}
-main{max-width:600px;margin:auto;padding:12px}
-section{background:var(--card);border-radius:18px;padding:14px;margin-bottom:12px}
-label{display:block;font-size:13px;margin-bottom:8px}
-input{width:100%;min-width:0;height:44px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--tx);font-size:16px;margin-top:3px}
-input[type=checkbox]{width:20px;height:20px;vertical-align:middle;margin-right:6px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-button,.btn{display:block;width:100%;min-height:46px;border:0;border-radius:12px;background:#0a66d8;color:#fff;font:600 15px system-ui;text-align:center;text-decoration:none;line-height:46px;margin-top:8px}
-#map{height:260px;border-radius:12px;margin-top:10px;z-index:0}
-.res{background:#3b1f6b;color:#fff;white-space:pre-line}
-.res b{display:block;font-size:36px}
+body{background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,system-ui,sans-serif;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+header{background:linear-gradient(135deg,#14213d,#4f3cc9);color:#fff;font-size:24px;font-weight:800;padding:calc(env(safe-area-inset-top) + 18px) 20px 44px;border-radius:0 0 28px 28px}
+header small{font-size:12px;opacity:.6}
+main{max-width:600px;margin:-28px auto 0;padding:0 14px}
+section{background:var(--card);border-radius:22px;padding:16px;margin-bottom:14px;box-shadow:0 6px 24px #0000001a}
+label{display:block;font-size:12px;font-weight:600;color:var(--mut);margin-bottom:10px}
+input{width:100%;min-width:0;height:48px;padding:0 14px;border:2px solid transparent;border-radius:14px;background:var(--field);color:var(--tx);font-size:16px;margin-top:4px;outline:0;-webkit-appearance:none}
+input:focus{border-color:var(--ac)}
+.switch{display:flex;justify-content:space-between;align-items:center;font-size:15px;color:var(--tx);min-height:44px}
+.switch input{width:52px;height:32px;margin:0;padding:3px;border:0;border-radius:20px;flex:none}
+.switch input::after{content:"";display:block;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0006;transition:.2s}
+.switch input:checked{background:var(--ac)}
+.switch input:checked::after{transform:translateX(20px)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
+button,.btn{display:block;width:100%;min-height:48px;border:0;border-radius:14px;background:var(--ac);color:#fff;font:600 15px system-ui;text-align:center;text-decoration:none;line-height:48px;margin-top:8px}
+#here,.btn{background:var(--field);color:var(--ac);margin-bottom:8px}
+#map{height:260px;border-radius:16px;margin-top:10px;z-index:0}
+.res{background:linear-gradient(135deg,#4f3cc9,#1d1650);color:#fff;white-space:pre-line}
+.res b{display:block;font-size:40px}
 .sug{font-size:13px;margin-bottom:8px}
-.sug button{background:var(--bg);color:var(--tx);border:1px solid var(--line);text-align:left;line-height:1.3;padding:8px 10px;margin:0 0 4px;font-weight:400}
-#msg{font-size:13px;margin-top:6px}
+.sug button{background:var(--field);color:var(--tx);text-align:left;line-height:1.3;padding:10px 12px;margin:0 0 4px;font-weight:400}
+#msg{font-size:13px;margin-top:8px;color:var(--mut)}
 </style></head><body>
-<header>Minha Corrida <small>v3</small></header>
+<header>Minha Corrida <small>v4</small></header>
 <main>
 <section>
 <label>Origem<input id="from" placeholder="Rua, número, cidade"></label>
@@ -39,12 +46,14 @@ button,.btn{display:block;width:100%;min-height:46px;border:0;border-radius:12px
 <div class="two"><a class="btn" id="gmaps" target="_blank" rel="noopener">Google Maps</a><a class="btn" id="waze" target="_blank" rel="noopener">Waze</a></div>
 </section>
 <section>
-<label>Distância (km)<input id="km" inputmode="decimal"></label>
+<label>Distância só da ida (km)<input id="km" inputmode="decimal"></label>
+<label class="switch">Ida e volta<input type="checkbox" id="back"></label>
+<label class="switch">Somar combustível ao valor<input type="checkbox" id="addfuel" data-save checked></label>
 <div class="two">
 <label>Valor cobrado por km<input id="pkm" inputmode="decimal" data-save></label>
 <label>Taxa de saída<input id="base" inputmode="decimal" data-save></label>
 <label>Valor mínimo<input id="min" inputmode="decimal" data-save></label>
-<label>Pedágios<input id="toll" inputmode="decimal"></label>
+<label>Pedágios (total)<input id="toll" inputmode="decimal"></label>
 <label>Preço do litro<input id="fuel" inputmode="decimal" data-save></label>
 </div>
 <label>Litros usados na viagem<input id="liters" inputmode="decimal"></label>
@@ -62,13 +71,13 @@ const saved=[...document.querySelectorAll('[data-save]')];
 try{const s=JSON.parse(localStorage.getItem(KEY))||{};saved.forEach(e=>{if(e.id in s)e[e.type==='checkbox'?'checked':'value']=s[e.id]})}catch(e){}
 let total=0;
 function calc(){
-  const km=num('km'), toll=num('toll');
+  const km=num('km')*($('back').checked?2:1), toll=num('toll');
   const liters=num('liters');
   const fare=km?Math.max(num('min'),num('base')+km*num('pkm')):0;
-  total=fare+toll;
   const cost=liters*num('fuel');
+  total=fare+toll+($('addfuel').checked?cost:0);
   $('total').textContent=brl(total);
-  $('detail').textContent=`Combustível: ${dec(liters)} l = ${brl(cost)}\nPedágios: ${brl(toll)}\nSobra para você: ${brl(total-cost-toll)}`;
+  $('detail').textContent=`Distância cobrada: ${dec(km)} km\nCorrida: ${brl(fare)}\nCombustível: ${dec(liters)} l = ${brl(cost)}\nPedágios: ${brl(toll)}\nSobra para você: ${brl(total-cost-toll)}${num('fuel')&&!liters?'\nPreencha os litros para o combustível entrar na conta.':''}`;
   try{localStorage.setItem(KEY,JSON.stringify(Object.fromEntries(saved.map(e=>[e.id,e.type==='checkbox'?e.checked:e.value]))))}catch(e){}
 }
 function links(){
@@ -76,6 +85,7 @@ function links(){
   $('gmaps').href=`https://www.google.com/maps/dir/?api=1&origin=${a}&destination=${b}&travelmode=driving`;
   $('waze').href=`https://waze.com/ul?q=${b}&navigate=yes`;
 }
+document.addEventListener('change',calc);
 document.addEventListener('input',()=>{links();calc()});
 let map,layer,gps;
 if(window.L){
@@ -142,7 +152,7 @@ $('route').onclick=async()=>{
   busy=false;calc();
 };
 $('share').onclick=async()=>{
-  const text=`Corrida particular\nDe: ${$('from').value}\nPara: ${$('to').value}\nDistância: ${$('km').value} km\nValor: ${brl(total)}`;
+  const text=`Corrida particular\nDe: ${$('from').value}\nPara: ${$('to').value}\n${$('back').checked?'Ida e volta':'Só ida'}: ${dec(num('km')*($('back').checked?2:1))} km\nValor: ${brl(total)}`;
   try{if(navigator.share)await navigator.share({text});else{await navigator.clipboard.writeText(text);$('msg').textContent='Orçamento copiado.'}}catch(e){}
 };
 const c=document.createElement('canvas');c.width=c.height=180;const x=c.getContext('2d');
