@@ -23,10 +23,11 @@ button,.btn{display:block;width:100%;min-height:46px;border:0;border-radius:12px
 #map{height:260px;border-radius:12px;margin-top:10px;z-index:0}
 .res{background:#3b1f6b;color:#fff;white-space:pre-line}
 .res b{display:block;font-size:36px}
+.sug{font-size:13px;margin-bottom:8px}
 .sug button{background:var(--bg);color:var(--tx);border:1px solid var(--line);text-align:left;line-height:1.3;padding:8px 10px;margin:0 0 4px;font-weight:400}
 #msg{font-size:13px;margin-top:6px}
 </style></head><body>
-<header>Minha Corrida</header>
+<header>Minha Corrida <small>v3</small></header>
 <main>
 <section>
 <label>Origem<input id="from" placeholder="Rua, número, cidade"></label>
@@ -101,12 +102,14 @@ const picked={};
   box.className='sug';input.parentElement.after(box);input.autocomplete='off';
   input.addEventListener('input',()=>{
     delete picked[id];clearTimeout(timer);box.replaceChildren();const n=++seq,q=input.value.trim();
-    if(q.length<4)return;
+    if(q.length<3)return;
+    box.textContent='Buscando endereços...';
     timer=setTimeout(async()=>{
       try{
         const near=gps?`&lat=${gps.lat}&lon=${gps.lon}`:'';
         const r=await json(`https://photon.komoot.io/api/?limit=5&bbox=-74,-34,-34,6${near}&q=${encodeURIComponent(q)}`);
         if(n!==seq)return;
+        box.textContent=r.features.length?'':'Nenhum endereço encontrado. Coloque rua e cidade.';
         r.features.forEach(f=>{
           const o=f.properties, [lon,lat]=f.geometry.coordinates;
           const name=[...new Set([o.name,o.street,o.housenumber,o.district,o.city,o.state].filter(Boolean))].join(', ');
@@ -114,7 +117,7 @@ const picked={};
           b.onclick=()=>{input.value=name;picked[id]={lat,lon,name};seq++;box.replaceChildren();links()};
           box.append(b);
         });
-      }catch(e){}
+      }catch(e){if(n===seq)box.textContent='A busca de endereços falhou. Confira a internet.'}
     },500);
   });
 });
